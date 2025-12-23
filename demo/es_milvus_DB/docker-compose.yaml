@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  # --- Elasticsearch 服务 ---
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
+    container_name: es-single
+    environment:
+      - discovery.type=single-node           # 单节点模式
+      - xpack.security.enabled=false         # 关闭安全认证（方便开发）
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m       # 限制 ES 堆内存
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    ports:
+      - "9200:9200"      # HTTP API
+      - "9300:9300"      # 内部通信
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    networks:
+      - app-network
+
+  # --- Milvus 服务 (独立模式 + 嵌入式组件) ---
+  milvus:
+    image: milvusdb/milvus:v2.4.10
+    container_name: milvus-standalone
+    restart: always
+    environment:
+      ETCD_USE_EMBED: "true"      # 使用内置 Etcd，节省额外容器
+      MINIO_USE_EMBED: "true"     # 使用内置 MinIO，节省额外容器
+      COMMON_STORAGETYPE: "local"
+    command: ["milvus", "run", "standalone"]
+    ports:
+      - "19530:19530"   # Milvus 接口
+      - "9091:9091"     # 监控接口
+    volumes:
+      - ./volumes/milvus:/var/lib/milvus
+    networks:
+      - app-network
+
+# --- 数据卷管理 ---
+volumes:
+  es-data:
+    driver: local
+
+# --- 网络管理 (让它们能互通) ---
+networks:
+  app-network:
+    driver: bridge
